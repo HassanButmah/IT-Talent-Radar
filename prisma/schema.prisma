@@ -1,0 +1,252 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  STUDENT
+  ADMIN
+}
+
+enum SkillLevel {
+  BEGINNER
+  INTERMEDIATE
+  ADVANCED
+}
+
+enum EventType {
+  WORKSHOP
+  HACKATHON
+  MEETING
+}
+
+enum EventStatus {
+  UPCOMING
+  ONGOING
+  COMPLETED
+  CANCELLED
+}
+
+enum RegistrationStatus {
+  REGISTERED
+  ATTENDED
+  CANCELLED
+}
+
+enum NotificationType {
+  EVENT
+  TEAM
+  SYSTEM
+  MESSAGE
+}
+
+model User {
+  id            String          @id @default(cuid())
+  email         String          @unique
+  passwordHash  String
+  role          Role            @default(STUDENT)
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+  profile       StudentProfile?
+  notifications Notification[]
+  adminLogs     AdminActionLog[] @relation("AdminActions")
+  sentMessages  Message[]       @relation("SentMessages")
+  receivedMessages Message[]    @relation("ReceivedMessages")
+}
+
+model StudentProfile {
+  id              String        @id @default(cuid())
+  userId          String        @unique
+  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  fullName        String
+  studentId       String        @unique
+  bio             String        @default("")
+  profileImage    String?
+  githubUrl       String?
+  linkedinUrl     String?
+  portfolioUrl    String?
+  joinedClubDate  DateTime      @default(now())
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  skills          StudentSkill[]
+  projects        Project[]     @relation("ProjectOwner")
+  projectMembers  ProjectMember[]
+  certificates    Certificate[]
+  workshopContribs WorkshopContribution[]
+  eventRegistrations EventRegistration[]
+  teamMembers     TeamMember[]
+  ledTeams        Team[]        @relation("TeamLeader")
+}
+
+model Skill {
+  id          String         @id @default(cuid())
+  name        String         @unique
+  category    String         @default("General")
+  description String         @default("")
+  createdAt   DateTime       @default(now())
+  students    StudentSkill[]
+  projects    ProjectSkill[]
+}
+
+model StudentSkill {
+  id        String         @id @default(cuid())
+  profileId String
+  profile   StudentProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  skillId   String
+  skill     Skill          @relation(fields: [skillId], references: [id], onDelete: Cascade)
+  level     SkillLevel     @default(BEGINNER)
+  createdAt DateTime       @default(now())
+
+  @@unique([profileId, skillId])
+}
+
+model Project {
+  id           String          @id @default(cuid())
+  title        String
+  description  String
+  technologies String[]
+  githubUrl    String?
+  demoUrl      String?
+  images       String[]
+  ownerId      String
+  owner        StudentProfile  @relation("ProjectOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+  members      ProjectMember[]
+  skills       ProjectSkill[]
+}
+
+model ProjectMember {
+  id        String         @id @default(cuid())
+  projectId String
+  project   Project        @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  profileId String
+  profile   StudentProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  role      String         @default("Contributor")
+  createdAt DateTime       @default(now())
+
+  @@unique([projectId, profileId])
+}
+
+model ProjectSkill {
+  id        String  @id @default(cuid())
+  projectId String
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  skillId   String
+  skill     Skill   @relation(fields: [skillId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, skillId])
+}
+
+model Certificate {
+  id          String         @id @default(cuid())
+  title       String
+  issuer      String
+  description String         @default("")
+  imageUrl    String?
+  issueDate   DateTime
+  profileId   String
+  profile     StudentProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  createdAt   DateTime       @default(now())
+}
+
+model WorkshopContribution {
+  id          String         @id @default(cuid())
+  title       String
+  description String
+  eventDate   DateTime?
+  profileId   String
+  profile     StudentProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  createdAt   DateTime       @default(now())
+}
+
+model Event {
+  id              String              @id @default(cuid())
+  title           String
+  description     String
+  type            EventType
+  status          EventStatus         @default(UPCOMING)
+  location        String?
+  startDate       DateTime
+  endDate         DateTime
+  maxParticipants Int?
+  imageUrl        String?
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+  registrations   EventRegistration[]
+  teams           Team[]
+}
+
+model EventRegistration {
+  id        String             @id @default(cuid())
+  eventId   String
+  event     Event              @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  profileId String
+  profile   StudentProfile     @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  status    RegistrationStatus   @default(REGISTERED)
+  createdAt DateTime           @default(now())
+
+  @@unique([eventId, profileId])
+}
+
+model Team {
+  id          String       @id @default(cuid())
+  name        String
+  description String       @default("")
+  eventId     String?
+  event       Event?       @relation(fields: [eventId], references: [id], onDelete: SetNull)
+  leaderId    String?
+  leader      StudentProfile? @relation("TeamLeader", fields: [leaderId], references: [id], onDelete: SetNull)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  members     TeamMember[]
+}
+
+model TeamMember {
+  id        String         @id @default(cuid())
+  teamId    String
+  team      Team           @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  profileId String
+  profile   StudentProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  role      String         @default("Member")
+  createdAt DateTime       @default(now())
+
+  @@unique([teamId, profileId])
+}
+
+model Message {
+  id         String   @id @default(cuid())
+  content    String
+  senderId   String
+  sender     User     @relation("SentMessages", fields: [senderId], references: [id], onDelete: Cascade)
+  receiverId String
+  receiver   User     @relation("ReceivedMessages", fields: [receiverId], references: [id], onDelete: Cascade)
+  read       Boolean  @default(false)
+  createdAt  DateTime @default(now())
+}
+
+model Notification {
+  id        String           @id @default(cuid())
+  userId    String
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  message   String
+  type      NotificationType @default(SYSTEM)
+  read      Boolean          @default(false)
+  link      String?
+  createdAt DateTime         @default(now())
+}
+
+model AdminActionLog {
+  id        String   @id @default(cuid())
+  adminId   String
+  admin     User     @relation("AdminActions", fields: [adminId], references: [id], onDelete: Cascade)
+  action    String
+  target    String?
+  details   String?
+  createdAt DateTime @default(now())
+}

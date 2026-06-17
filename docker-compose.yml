@@ -1,0 +1,74 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: it-talent-radar-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: it_talent_radar
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  chromadb:
+    image: chromadb/chroma:latest
+    container_name: it-talent-radar-chroma
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    volumes:
+      - chroma_data:/chroma/chroma
+    environment:
+      ANONYMIZED_TELEMETRY: "false"
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: it-talent-radar-app
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/it_talent_radar?schema=public
+      JWT_SECRET: change-this-to-a-secure-random-string-in-production
+      CHROMA_URL: http://chromadb:8000
+      NEXT_PUBLIC_APP_URL: http://localhost:3000
+      UPLOAD_DIR: ./public/uploads
+      MAX_UPLOAD_SIZE: 5242880
+    depends_on:
+      postgres:
+        condition: service_healthy
+      chromadb:
+        condition: service_started
+    volumes:
+      - uploads_data:/app/public/uploads
+
+  migrate:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: it-talent-radar-migrate
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/it_talent_radar?schema=public
+      CHROMA_URL: http://chromadb:8000
+      JWT_SECRET: change-this-to-a-secure-random-string-in-production
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: >
+      sh -c "npx prisma db push && npx tsx prisma/seed.ts"
+    profiles:
+      - setup
+
+volumes:
+  postgres_data:
+  chroma_data:
+  uploads_data:
