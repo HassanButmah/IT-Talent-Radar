@@ -2,9 +2,7 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { jwtVerify } from "jose";
 
-const JWT_SECRET = new TextEncoder().encode(
-  process.env.JWT_SECRET || "dev-secret-change-in-production"
-);
+const JWT_SECRET = new TextEncoder().encode(process.env.JWT_SECRET || "");
 
 const COOKIE_NAME = "it-talent-radar-token";
 
@@ -17,7 +15,7 @@ export async function middleware(request: NextRequest) {
   const token = request.cookies.get(COOKIE_NAME)?.value;
 
   const isPublic = publicPaths.some(
-    (p) => pathname === p || pathname.startsWith("/api/auth")
+    (p) => pathname === p || pathname.startsWith("/api/auth"),
   );
   const isAuthPage = authPaths.includes(pathname);
   const isAdminPath = adminPaths.some((p) => pathname.startsWith(p));
@@ -29,20 +27,17 @@ export async function middleware(request: NextRequest) {
     pathname.startsWith("/club") ||
     pathname.startsWith("/admin");
 
-  if (token && isAuthPage) {
-    return NextResponse.redirect(new URL("/dashboard", request.url));
-  }
-
-  if (isProtected || isAdminPath) {
+  if (isProtected || isAdminPath || (token && isAuthPage)) {
     if (!token) {
       return NextResponse.redirect(new URL("/login", request.url));
     }
 
     try {
+      if (!JWT_SECRET.length) throw new Error();
       const { payload } = await jwtVerify(token, JWT_SECRET);
       const role = payload.role as string;
 
-      if (isAdminPath && role !== "ADMIN") {
+      if (isAuthPage || (isAdminPath && role !== "ADMIN")) {
         return NextResponse.redirect(new URL("/dashboard", request.url));
       }
     } catch {
@@ -52,7 +47,12 @@ export async function middleware(request: NextRequest) {
     }
   }
 
-  if (!isPublic && !isProtected && !isAdminPath && pathname.startsWith("/api")) {
+  if (
+    !isPublic &&
+    !isProtected &&
+    !isAdminPath &&
+    pathname.startsWith("/api")
+  ) {
     // API routes handle their own auth
   }
 
@@ -60,7 +60,5 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|uploads).*)",
-  ],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|uploads).*)"],
 };

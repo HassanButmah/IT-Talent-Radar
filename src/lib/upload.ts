@@ -1,51 +1,34 @@
-import { writeFile, mkdir } from "fs/promises";
-import path from "path";
-import { v4 as uuidv4 } from "uuid";
-
-const UPLOAD_DIR = process.env.UPLOAD_DIR || "./public/uploads";
-const MAX_SIZE = parseInt(process.env.MAX_UPLOAD_SIZE || "5242880", 10);
-
-const ALLOWED_TYPES = [
-  "image/jpeg",
-  "image/png",
-  "image/gif",
-  "image/webp",
-  "application/pdf",
-];
-
-const ALLOWED_EXTENSIONS = [".jpg", ".jpeg", ".png", ".gif", ".webp", ".pdf"];
-
-export async function saveUpload(file: File, subfolder = "general"): Promise<string> {
-  if (file.size > MAX_SIZE) {
-    throw new Error(`File too large. Maximum size is ${MAX_SIZE / 1024 / 1024}MB`);
-  }
-
-  if (!ALLOWED_TYPES.includes(file.type)) {
-    throw new Error("File type not allowed");
-  }
-
-  const ext = path.extname(file.name).toLowerCase();
-  if (!ALLOWED_EXTENSIONS.includes(ext)) {
-    throw new Error("File extension not allowed");
-  }
-
-  const dir = path.join(UPLOAD_DIR, subfolder);
-  await mkdir(dir, { recursive: true });
-
-  const filename = `${uuidv4()}${ext}`;
-  const filepath = path.join(dir, filename);
-  const buffer = Buffer.from(await file.arrayBuffer());
-  await writeFile(filepath, buffer);
-
-  return `/uploads/${subfolder}/${filename}`;
-}
+import type { Prisma } from "@prisma/client";
+import { randomUUID } from "node:crypto";
+import { prisma } from "./prisma";
 
 export function validateImageFile(file: File) {
-  const imageTypes = ["image/jpeg", "image/png", "image/gif", "image/webp"];
-  if (!imageTypes.includes(file.type)) {
-    throw new Error("Only image files are allowed");
-  }
-  if (file.size > MAX_SIZE) {
-    throw new Error("Image too large");
-  }
+  if (
+    !file.size ||
+    file.size > 3 * 1024 * 1024 ||
+    !["image/png", "image/jpeg", "image/webp"].includes(file.type)
+  )
+    throw new Error("Invalid image");
+}
+export async function saveUpload(
+  file: File,
+  folder = "general",
+  db: Prisma.TransactionClient = prisma,
+) {
+  validateImageFile(file);
+  const bytes = Buffer.from(await file.arrayBuffer());
+  const type =
+    bytes.subarray(0, 8).toString("hex") === "89504e470d0a1a0a"
+      ? "image/png"
+      : bytes.subarray(0, 3).toString("hex") === "ffd8ff"
+        ? "image/jpeg"
+        : bytes.toString("ascii", 0, 4) === "RIFF" &&
+            bytes.toString("ascii", 8, 12) === "WEBP"
+          ? "image/webp"
+          : "";
+  if (type !== file.type) throw new Error("Invalid image format");
+  const id = randomUUID();
+  await db.$executeRaw`CREATE TABLE IF NOT EXISTS radar_media (id text primary key, mime text NOT NULL, folder text NOT NULL, content bytea NOT NULL, created_at timestamptz DEFAULT now())`;
+  await db.$executeRaw`INSERT INTO radar_media(id,mime,folder,content) VALUES (${id},${type},${folder},${bytes})`;
+  return "/api/media/" + id;
 }

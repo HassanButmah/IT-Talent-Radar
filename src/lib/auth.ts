@@ -4,9 +4,7 @@ import { cookies } from "next/headers";
 import { prisma } from "./prisma";
 import type { Role } from "@prisma/client";
 
-const JWT_SECRET = new TextEncoder().encode(
-  process.env.JWT_SECRET || "dev-secret-change-in-production"
-);
+const JWT_SECRET = new TextEncoder().encode(process.env.JWT_SECRET || "");
 
 const COOKIE_NAME = "it-talent-radar-token";
 const TOKEN_EXPIRY = "7d";
@@ -26,6 +24,7 @@ export async function verifyPassword(password: string, hash: string) {
 }
 
 export async function createToken(payload: JWTPayload) {
+  if (!JWT_SECRET.length) throw new Error("Sign-in unavailable");
   return new SignJWT({ ...payload })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
@@ -35,6 +34,7 @@ export async function createToken(payload: JWTPayload) {
 
 export async function verifyToken(token: string): Promise<JWTPayload | null> {
   try {
+    if (!JWT_SECRET.length) return null;
     const { payload } = await jwtVerify(token, JWT_SECRET);
     return payload as unknown as JWTPayload;
   } catch {
@@ -71,7 +71,7 @@ export async function getAuthUserWithProfile() {
 
   const user = await prisma.user.findUnique({
     where: { id: auth.userId },
-    include: { profile: true },
+    select: { id: true, email: true, role: true, profile: true },
   });
 
   if (!user) return null;

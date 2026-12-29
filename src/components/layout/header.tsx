@@ -19,7 +19,7 @@ interface HeaderProps {
 }
 
 export function Header({ user, onMenuClick }: HeaderProps) {
-  const { theme, setTheme } = useTheme();
+  const { resolvedTheme: theme, setTheme } = useTheme();
   const router = useRouter();
 
   const handleLogout = async () => {
@@ -35,7 +35,13 @@ export function Header({ user, onMenuClick }: HeaderProps) {
       className="sticky top-0 z-40 flex h-16 items-center justify-between border-b bg-background/80 px-4 backdrop-blur-xl lg:px-6"
     >
       <div className="flex items-center gap-4">
-        <Button variant="ghost" size="icon" className="lg:hidden" onClick={onMenuClick}>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="lg:hidden"
+          aria-label="فتح القائمة"
+          onClick={onMenuClick}
+        >
           <Menu className="h-5 w-5" />
         </Button>
         <Link href="/dashboard" className="lg:hidden">
@@ -47,6 +53,7 @@ export function Header({ user, onMenuClick }: HeaderProps) {
         <Button
           variant="ghost"
           size="icon"
+          aria-label="تبديل المظهر"
           onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
         >
           <Sun className="h-4 w-4 rotate-0 scale-100 transition-all dark:-rotate-90 dark:scale-0" />
@@ -69,12 +76,23 @@ export function Header({ user, onMenuClick }: HeaderProps) {
                 </AvatarFallback>
               </Avatar>
               <div className="hidden md:block text-right">
-                <p className="text-sm font-semibold">{user.profile?.fullName || user.email}</p>
+                <p className="text-sm font-semibold">
+                  {user.profile?.fullName || user.email}
+                </p>
                 <p className="text-xs text-muted-foreground capitalize">
-                  {user.role === "ADMIN" ? "مسؤول النظام" : user.role === "CLUB_LEADER" ? "قائد النادي" : "طالب عضو"}
+                  {user.role === "ADMIN"
+                    ? "مسؤول النظام"
+                    : user.role === "CLUB_LEADER"
+                      ? "قائد النادي"
+                      : "طالب عضو"}
                 </p>
               </div>
-              <Button variant="ghost" size="icon" onClick={handleLogout} title="تسجيل الخروج">
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={handleLogout}
+                title="تسجيل الخروج"
+              >
                 <LogOut className="h-4 w-4" />
               </Button>
             </div>

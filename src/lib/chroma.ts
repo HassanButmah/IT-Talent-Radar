@@ -4,7 +4,8 @@ const CHROMA_URL = process.env.CHROMA_URL || "http://localhost:8000";
 const TENANT = "default_tenant";
 const DATABASE = "default_database";
 
-type CollectionName = "skills" | "projects" | "profiles" | "certificates" | "workshops";
+type CollectionName =
+  "skills" | "projects" | "profiles" | "certificates" | "workshops";
 
 const COLLECTION_MAP: Record<CollectionName, string> = {
   skills: "student_skills",
@@ -16,6 +17,7 @@ const COLLECTION_MAP: Record<CollectionName, string> = {
 
 async function chromaFetch(path: string, options: RequestInit = {}) {
   const res = await fetch(`${CHROMA_URL}/api/v2${path}`, {
+    signal: AbortSignal.timeout(3500),
     ...options,
     headers: {
       "Content-Type": "application/json",
@@ -34,9 +36,9 @@ async function chromaFetch(path: string, options: RequestInit = {}) {
 
 async function getOrCreateCollectionId(name: string): Promise<string> {
   try {
-    const collections = await chromaFetch(
-      `/tenants/${TENANT}/databases/${DATABASE}/collections`
-    ) as { id: string; name: string }[];
+    const collections = (await chromaFetch(
+      `/tenants/${TENANT}/databases/${DATABASE}/collections`,
+    )) as { id: string; name: string }[];
 
     const existing = collections?.find((c) => c.name === name);
     if (existing) return existing.id;
@@ -44,7 +46,7 @@ async function getOrCreateCollectionId(name: string): Promise<string> {
     // Collection list may fail on first run
   }
 
-  const created = await chromaFetch(
+  const created = (await chromaFetch(
     `/tenants/${TENANT}/databases/${DATABASE}/collections`,
     {
       method: "POST",
@@ -52,8 +54,8 @@ async function getOrCreateCollectionId(name: string): Promise<string> {
         name,
         metadata: { "hnsw:space": "cosine" },
       }),
-    }
-  ) as { id: string };
+    },
+  )) as { id: string };
 
   return created.id;
 }
@@ -74,11 +76,13 @@ export interface SearchResult {
 
 export async function upsertDocuments(
   collectionName: CollectionName,
-  docs: ChromaDocument[]
+  docs: ChromaDocument[],
 ) {
   if (docs.length === 0) return;
 
-  const collectionId = await getOrCreateCollectionId(COLLECTION_MAP[collectionName]);
+  const collectionId = await getOrCreateCollectionId(
+    COLLECTION_MAP[collectionName],
+  );
   const embeddings = docs.map((d) => generateEmbedding(d.text));
 
   await chromaFetch(
@@ -91,18 +95,23 @@ export async function upsertDocuments(
         documents: docs.map((d) => d.text),
         metadatas: docs.map((d) => d.metadata),
       }),
-    }
+    },
   );
 }
 
-export async function deleteDocument(collectionName: CollectionName, id: string) {
-  const collectionId = await getOrCreateCollectionId(COLLECTION_MAP[collectionName]);
+export async function deleteDocument(
+  collectionName: CollectionName,
+  id: string,
+) {
+  const collectionId = await getOrCreateCollectionId(
+    COLLECTION_MAP[collectionName],
+  );
   await chromaFetch(
     `/tenants/${TENANT}/databases/${DATABASE}/collections/${collectionId}/delete`,
     {
       method: "POST",
       body: JSON.stringify({ ids: [id] }),
-    }
+    },
   );
 }
 
@@ -110,13 +119,15 @@ export async function semanticSearch(
   collectionName: CollectionName,
   query: string,
   nResults = 10,
-  where?: Record<string, string | number | boolean>
+  where?: Record<string, string | number | boolean>,
 ): Promise<SearchResult[]> {
   try {
-    const collectionId = await getOrCreateCollectionId(COLLECTION_MAP[collectionName]);
+    const collectionId = await getOrCreateCollectionId(
+      COLLECTION_MAP[collectionName],
+    );
     const queryEmbedding = generateEmbedding(query);
 
-    const results = await chromaFetch(
+    const results = (await chromaFetch(
       `/tenants/${TENANT}/databases/${DATABASE}/collections/${collectionId}/query`,
       {
         method: "POST",
@@ -125,8 +136,8 @@ export async function semanticSearch(
           n_results: nResults,
           where,
         }),
-      }
-    ) as {
+      },
+    )) as {
       ids: string[][];
       documents: string[][];
       metadatas: Record<string, string | number | boolean>[][];
@@ -158,7 +169,7 @@ export async function semanticSearch(
 
 export async function multiCollectionSearch(
   query: string,
-  nResults = 10
+  nResults = 10,
 ): Promise<{
   skills: SearchResult[];
   projects: SearchResult[];
@@ -166,13 +177,14 @@ export async function multiCollectionSearch(
   certificates: SearchResult[];
   workshops: SearchResult[];
 }> {
-  const [skills, projects, profiles, certificates, workshops] = await Promise.all([
-    semanticSearch("skills", query, nResults),
-    semanticSearch("projects", query, nResults),
-    semanticSearch("profiles", query, nResults),
-    semanticSearch("certificates", query, nResults),
-    semanticSearch("workshops", query, nResults),
-  ]);
+  const [skills, projects, profiles, certificates, workshops] =
+    await Promise.all([
+      semanticSearch("skills", query, nResults),
+      semanticSearch("projects", query, nResults),
+      semanticSearch("profiles", query, nResults),
+      semanticSearch("certificates", query, nResults),
+      semanticSearch("workshops", query, nResults),
+    ]);
 
   return { skills, projects, profiles, certificates, workshops };
 }

@@ -16,7 +16,11 @@ export function handleApiError(error: unknown) {
     if (error.message === "Forbidden") {
       return jsonError("Forbidden", 403);
     }
-    return jsonError(error.message, 400);
+    if (error.name === "ZodError")
+      return jsonError("راجع الحقول المطلوبة وصيغة الروابط", 400);
+    if (error.message === "Too many requests")
+      return jsonError("حاول لاحقًا", 429);
+    return jsonError("تعذّر إتمام العملية. حاول مرة أخرى.", 400);
   }
   return jsonError("Internal server error", 500);
 }

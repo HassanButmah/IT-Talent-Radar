@@ -33,18 +33,31 @@ export function AppShell({ children, user }: AppShellProps) {
             />
             <motion.aside
               initial={{ x: 280 }}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") setMobileOpen(false);
+              }}
               animate={{ x: 0 }}
               exit={{ x: 280 }}
               transition={{ type: "spring", damping: 25 }}
-              className="fixed inset-y-0 right-0 z-50 w-64 border-l bg-card lg:hidden"
+              onClick={(e) => {
+                if ((e.target as Element).closest("a")) setMobileOpen(false);
+              }}
+              className="mobile-drawer fixed inset-y-0 right-0 z-50 w-64 overflow-y-auto border-l bg-card lg:hidden"
             >
+              <button
+                className="absolute left-2 top-3 h-10 w-10"
+                aria-label="إغلاق القائمة"
+                onClick={() => setMobileOpen(false)}
+              >
+                ✕
+              </button>
               <Sidebar role={user?.role} />
             </motion.aside>
           </>
         )}
       </AnimatePresence>
 
-      <div className="flex flex-1 flex-col">
+      <div className="flex min-w-0 flex-1 flex-col">
         <Header user={user} onMenuClick={() => setMobileOpen(true)} />
         <main className="flex-1 overflow-auto p-4 lg:p-6">
           <motion.div
